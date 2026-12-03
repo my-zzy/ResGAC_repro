@@ -1,0 +1,24 @@
+{
+  "source_project": "agile",
+  "source_location_at_copy": "/home/user/agile_ws/agile",
+  "files": [
+    {
+      "source": "agile/rl_env/mdp/actuators/actuators.py",
+      "destination": "resgac/actuators/actuators.py",
+      "source_sha256": "3b9cf26f22582ee32c18b58cc28bf7cef186807cdfc5ea1a0a3ba4f6a5787133",
+      "changes": "Local resgac imports and modification notice. Local formatting/import ordering normalized with Ruff."
+    },
+    {
+      "source": "agile/rl_env/mdp/actuators/actuators_cfg.py",
+      "destination": "resgac/actuators/actuators_cfg.py",
+      "source_sha256": "bcfa0f553b1c8818a747f0a5c005a6057d891c80eefb9755bed266c016169644",
+      "changes": "Local resgac imports and modification notice. Local formatting/import ordering normalized with Ruff."
+    },
+    {
+      "source": "agile/rl_env/assets/robots/unitree_g1.py",
+      "destination": "resgac/assets/g1.py",
+      "source_sha256": "e4bdb008d3f94e3c320a9caccf91ccfa58d638a32c8dc9fabda302f8244b649f",
+      "changes": "Extract BeyondMimic configuration and motor constants; local imports; G1_CFG name; soft joint limit 0.95; omit unrelated robot variants and policy scales. Local formatting/import ordering normalized with Ruff."
+    }
+  ]
+}

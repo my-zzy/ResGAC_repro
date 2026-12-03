@@ -1,0 +1,23 @@
+{
+  "source_root": "/home/user/Humanoid-Scanner/deploy/Humanoid-Scanner-develop-policies_collection-test",
+  "variant": "lyx_g_walker_g16-land10-d60-p07-s45-m24998",
+  "sources": [
+    {
+      "path": "/home/user/Humanoid-Scanner/deploy/Humanoid-Scanner-develop-policies_collection-test/base_policy/lyx_wbscan_ftstudent_r11c-r12-s1/training/source/scripts/tools/velocity_e2e_export.py",
+      "sha256": "f70eb1cc890128e62a8da506770bc2612ded5770a80af37772dc1195da34ce7b"
+    },
+    {
+      "path": "/home/user/Humanoid-Scanner/deploy/Humanoid-Scanner-develop-policies_collection-test/scan_official/policies/g16/unitree_g1_velocity_e2e.onnx",
+      "sha256": "0e314a90cbacfcfb473c4afdc6539c9ebf725464efbcee96932e9eda8384383b"
+    },
+    {
+      "path": "/home/user/Humanoid-Scanner/deploy/Humanoid-Scanner-develop-policies_collection-test/scan_official/policies/g16/unitree_g1_velocity_e2e.yaml",
+      "sha256": "fe6513b675bee947ff35ea8b20ef854d683fbb9e506ac1dced0c59496bb9a382"
+    },
+    {
+      "path": "/home/user/Humanoid-Scanner/deploy/Humanoid-Scanner-develop-policies_collection-test/base_policy/lyx_wbscan_ftstudent_r11c-r12-s1/training/source/agile/rl_env/assets/robots/unitree_g1.py",
+      "sha256": "a58532881418bdf2e600d8af643d617c8af4f2d7dc53bfa5d3288bc152cbcdcf"
+    }
+  ],
+  "adaptation": "Copied deployed ONNX/YAML; extracted Apache-2.0 inference definitions into standalone torch module. New Isaac Lab adapter uses named joints and xyzw-to-wxyz conversion. Source project unchanged."
+}

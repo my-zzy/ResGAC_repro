@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resgac-repro"
+version = "0.1.0"
+description = "Independent Isaac Lab reproduction of ResGAC on Unitree G1"
+readme = "README.md"
+license-files = ["third_party/AGILE_LICENSE", "third_party/HOLOSOMA_LICENSE"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "isaaclab[isaacsim]==3.0.0b2",
+    "isaacsim==6.0.0.1",
+    "torch==2.11.0",
+    "gymnasium==1.2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9"]
+g16 = ["onnx>=1.16", "onnxruntime>=1.18"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["resgac*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402"]
+
+[tool.uv]
+prerelease = "allow"
+index-strategy = "unsafe-best-match"
+
+[[tool.uv.index]]
+url = "https://pypi.nvidia.com"
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }

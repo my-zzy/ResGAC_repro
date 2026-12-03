@@ -1,0 +1,53 @@
+{
+  "holosoma_repository": "https://github.com/amazon-far/holosoma",
+  "sources": {
+    "holosoma_algo.py": {
+      "sha256": "02b99b641826d6acf3013927cfdf52f0cce6572d6912ee12bcde35acd444ad28",
+      "path": "src/holosoma/holosoma/config_values/algo.py",
+      "git_blob_sha": "d8ebf646d285c49d596bf907b93dbdd5fb637f14",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/config_values/algo.py"
+    },
+    "holosoma_fast_sac_utils.py": {
+      "sha256": "4f1f380331c61b28aad8bac7c8b37fddc3a07f061351e7666e09fc046513aeec",
+      "path": "src/holosoma/holosoma/agents/fast_sac/fast_sac_utils.py",
+      "git_blob_sha": "0d302dfb7d31cadf2cdf58a7fd8b950f4dabdb18",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/agents/fast_sac/fast_sac_utils.py"
+    },
+    "holosoma_managers_reward_terms_locomotion.py": {
+      "sha256": "f3931c3bd38ce7049c7674d4e4acd89ef64001341663758fd72802eaaae66564",
+      "path": "src/holosoma/holosoma/managers/reward/terms/locomotion.py",
+      "git_blob_sha": "24aa4fbe0520425f779baf9ac5fd5575976f6005",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/managers/reward/terms/locomotion.py"
+    },
+    "holosoma_fast_sac_agent.py": {
+      "sha256": "8722277378a3747356dbb78c026828de4dd49e68090a56308df732b79ac6edcc",
+      "path": "src/holosoma/holosoma/agents/fast_sac/fast_sac_agent.py",
+      "git_blob_sha": "e46c9068633579af34d6f3a17d1d6d0a744537df",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/agents/fast_sac/fast_sac_agent.py"
+    },
+    "holosoma_managers_reward_manager.py": {
+      "sha256": "ad146873b8443fed2fd68eeabde47f8ddf243719664e81636c6a1e10637f9043",
+      "path": "src/holosoma/holosoma/managers/reward/manager.py",
+      "git_blob_sha": "e9caf2a4240ade5a1e64db5f9b3a406d09962a54",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/managers/reward/manager.py"
+    },
+    "holosoma_fast_sac.py": {
+      "sha256": "d78ae7dd769ceb9b1b1ccc753ea82d358e5e04744e9be90b7219df2c4f96ddc7",
+      "path": "src/holosoma/holosoma/agents/fast_sac/fast_sac.py",
+      "git_blob_sha": "d3534630f8d01968f97aa37a813cb6c4354725dc",
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/agents/fast_sac/fast_sac.py"
+    },
+    "holosoma_command_locomotion.py": {
+      "url": "https://github.com/amazon-far/holosoma/blob/main/src/holosoma/holosoma/managers/command/terms/locomotion.py",
+      "sha256": "8365641c2371e9055ba7225d7f35f9393aad99b3cc3534b79b8833a53db5d1f9",
+      "path": "src/holosoma/holosoma/managers/command/terms/locomotion.py",
+      "git_blob_sha": "fdad81cef370404c4341ac642261f06a60810d54"
+    }
+  },
+  "supplement": {
+    "url": "https://raw.githubusercontent.com/ResGAC/ResGAC-website/main/details.html",
+    "sha256": "7873a0cdd14b5754d782ea11316a77355c730d9e54fc760ceb270fde0307bb2d"
+  },
+  "adaptation": "Standalone PyTorch networks and agent, per-environment replay, ResGAC symmetry; no Holosoma package dependency.",
+  "holosoma_tree_sha": "78aeb23ed478de980c43e979f5e70be1b9699187"
+}

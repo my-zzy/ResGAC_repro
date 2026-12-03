@@ -1,0 +1,7 @@
+include third_party/agile_sources.json
+include third_party/AGILE_LICENSE
+include third_party/HOLOSOMA_LICENSE
+include third_party/method_sources.json
+recursive-include scripts *.py
+recursive-include tests *.py
+recursive-include docs *.md
