@@ -10,3 +10,5 @@ outputs/
 logs/
 core
 core.*
+output/
+output.zip

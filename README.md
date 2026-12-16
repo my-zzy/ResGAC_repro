@@ -1,202 +1,288 @@
-# ResGAC reproduction on Isaac Lab
+# ResGAC on Unitree G1 in Isaac Lab
 
-Independent, simulation-first implementation of *Precise SE(3) End-Effector
-Tracking in Whole-Body Humanoid Control*, on the 29-DoF Unitree G1. It shares the
-requested Python interpreter with AGILE, but does not import or modify AGILE source.
+This repository implements [*Precise SE(3) End-Effector Tracking in Whole-Body
+Humanoid Control*](ResGAC.pdf) for the 29-DoF Unitree G1. The robot learns to
+walk and turn while tracking a position and orientation target for each wrist.
+A geometric admittance controller (GAC) sets the nominal arm targets. A learned
+policy corrects those targets and controls the legs and waist.
 
-The complete pipeline is implemented: geometric admittance control, residual
-whole-body tracking, asymmetric distributional FastSAC, six curriculum stages,
-E2E and decoupled baselines, separate P/H0 policies, evaluation, and export.
-**A working pipeline is not a reproduced paper result.** Short validation policies
-are not trained balance controllers. Original trajectory recordings, calibrated
-tool transforms, and SONIC checkpoints are unavailable here. See the explicit
-[method assumptions and differences](docs/REPRODUCTION.md).
+[Demo](#demo) · [Quick start](#quick-start) · [Train](#train) · [Evaluate](#evaluate) · [Record video](#record-video) · [Results](#results) · [Implementation](#implementation)
 
-The separate **frozen G16 + learned arm-residual study is complete**: three seeds,
-20,000 iterations each, 324/324 final trials survived, and 26/27 benchmark cases
-passed. See the [final report and videos](outputs/g16/completion/REPORT.md) and
-[study protocol](docs/G16_COMPLETION.md) for the remaining orientation-tracking
-limit and the distinction from an exact paper reproduction.
+## Demo
 
-The corrected whole-body lineage has completed Stage C35k and two Stage D50k
-continuations. See the [stage progress, checkpoint names and training settings](docs/STAGE_PROGRESS_AND_CHECKPOINTS.md)
-for its ancestry, current results and the separate historical/G16 experiments.
+[![A G1 films a dancing G1. The studio view on the left follows both robots, and the right panel shows the photographer’s wrist camera.](docs/media/g1-orbit-preview.gif)](docs/media/g1-orbit.mp4)
 
-The follow-up [frozen-D25k sampling study](docs/STAGE_D_REFINEMENT.md) is complete: two 10k continuations, 162/162 surviving nominal trials. **Original D25k remains the selected Stage E starting checkpoint**; the new policies did not improve worst sidestep heading. See [the audited selection](outputs/stage_d_refinement/SELECTION_REPORT.md). The subsequent [10k Stage E pilot](docs/STAGE_E_PILOT.md) is complete: 72/72 fresh trials survived, but every checkpoint failed promotion. **The full E60k continuation is now complete:** 360/360 additional trials survived, but no E checkpoint passed all diagnostic gates. **D25k remains the working policy.** [Full E history](outputs/stage_e_60k/FULL_HISTORY.md). See [the continuation protocol](docs/STAGE_E_60K.md) and [final progress record](outputs/stage_e_60k/REPORT.md). See [the E evaluation](outputs/stage_e_pilot/EVALUATION_REPORT.md) and [diagnosis](outputs/stage_e_pilot/DIAGNOSIS.md).
+**[Full video · 1:15.76 · 720p MP4](docs/media/g1-orbit.mp4)** · [Recording instructions](#record-video)
 
-The **fresh paper-setting A→F retry is complete** (2026-12-02): 210k iterations in 6 h 47 min, with 4,096 environments, batch 8,192, baseline curriculum/rewards, and corrected foot/action measurements. It started from scratch, independently of the adapted E study. Final F60k survives 18/18 nominal trials but retains substantial sidestep heading drift (119.41°) and undertracks lateral/turn commands. Existing adapted D25k remains selected. [Protocol and endpoint checkpoints](docs/PAPER_SETTING_RETRY.md) · [final evaluation and videos](outputs/paper_setting_retry/EVALUATION_REPORT.md).
+The **ResGAC F60k** photographer circles the **ScaleBFM** dancer once, moves
+closer, then backs away. An outer controller adjusts the turn command to keep
+the dancer in frame. In tests without that correction, **D25k** held its heading
+better during sidesteps and remains the [selected whole-body policy](#results).
 
-## Environment
+## Quick start
 
-Run from this repository's root:
+Run the commands from the repository root in a Python 3.12 environment. The
+[project configuration](pyproject.toml) pins Isaac Lab 3.0.0b2, Isaac Sim 6.0.0.1,
+PyTorch 2.11.0 and Gymnasium 1.2.0. The training host uses the CUDA 12.8 build of
+PyTorch and an RTX 5090 with 32 GB of VRAM.
 
-```bash
-PY=/home/user/agile_ws/agile/.venv/bin/python
-$PY scripts/smoke_test.py --check-only
-$PY -m pytest -q
-```
-
-Python 3.12, Isaac Lab 3.0.0b2, Isaac Sim 6.0.0.1, PyTorch 2.11.0+cu128,
-Gymnasium 1.2.0. PhysX runs at 200 Hz; control runs at 50 Hz. GPU runs were checked
-on an RTX 5090 with 32 GB VRAM. Simulation requires the GPU host; a sandbox
-without NVIDIA devices cannot run CUDA physics. No installation into the shared
-environment is required. `pyproject.toml` defines a separate `resgac-repro` distribution.
-
-## Validate the complete pipeline
+**1. Check the environment.** Activate your environment and use `PY=python`, or
+set `PY=/home/user/agile_ws/agile/.venv/bin/python` on the training host.
+Run the examples in the same shell. These checks do not launch Isaac Sim.
 
 ```bash
-$PY scripts/generate_workspace.py --headless --output outputs/workspace.pt
-$PY scripts/smoke_test.py --headless --num-envs 32 --steps 200
-$PY scripts/validate_kinematics.py --headless --output outputs/kinematics.json
-$PY scripts/validate_gac.py --headless
-$PY scripts/validate_tracking.py --headless --num-envs 32 --steps 300
-$PY scripts/run_experiments.py --output outputs/validation
+PY=python
+"$PY" scripts/smoke_test.py --check-only
+"$PY" -m pytest -q
 ```
 
-The final command runs small A–F training jobs for ResGAC-P, ResGAC-H0, E2E-P,
-E2E-H0, and GAC+decoupled-P, evaluates applicable tasks, and aggregates JSON/CSV
-results and a plot when valid tracking samples exist. These short runs check
-integration, not convergence. Use a new output directory or `--resume`.
+**2. Check the robot and generate wrist targets.** These commands require an
+NVIDIA GPU with CUDA. The smoke test checks contacts, joint ordering and resets.
+The workspace stores reachable wrist poses sampled from G1 forward kinematics.
+The paths between poses can still intersect the robot.
 
-The generated workspace uses seeded FK samples from the actual robot, with
-joint-limit-feasible endpoints. Interpolated task-space paths are not certified
-collision free. Default wrist poses also position the evaluation peg fixture.
+```bash
+"$PY" scripts/smoke_test.py --headless --num-envs 32 --steps 200
+"$PY" scripts/generate_workspace.py --headless --output outputs/workspace.pt
+```
+
+**3. Try all six stages in a short run.** This runs 20 iterations per stage to
+check training and export. The resulting policy is too early in training to
+assess balance or walking.
+
+```bash
+"$PY" scripts/train.py --headless --workspace outputs/workspace.pt \
+  --num-envs 32 --batch-size 128 --buffer-steps 32 --updates 2 \
+  --iterations-per-stage 20 --no-compile --run-dir outputs/quick_check
+```
+
+Check `outputs/quick_check/status.json` for `completed`. The run also writes
+`latest.pt` and the exported actor `policy.ts`. Git excludes `outputs/`, so a
+fresh clone needs locally generated or separately supplied checkpoints and workspaces.
+
+<details>
+<summary>Additional checks: kinematics, arm control and baseline comparisons</summary>
+
+```bash
+"$PY" scripts/validate_kinematics.py --headless --output outputs/kinematics.json
+"$PY" scripts/validate_gac.py --headless
+"$PY" scripts/validate_tracking.py --headless --num-envs 32 --steps 300
+"$PY" scripts/run_experiments.py --output outputs/validation
+```
+
+The GAC test isolates arm convergence by holding the base and other joints fixed
+with gravity disabled. The experiment runner trains and evaluates short runs of
+ResGAC-P, ResGAC-H0, E2E-P, E2E-H0 and GAC+decoupled-P. It writes JSON and CSV
+summaries and a plot when valid tracking samples exist. Use a new output directory
+or add `--resume` to continue an interrupted experiment.
+
+</details>
 
 ## Train
 
-See [the A–F training stages](docs/TRAINING_STAGES.md) for each stage's purpose,
-command ranges, budgets, advancement rules, and the initial run's locomotion
-failure. Walking is introduced in Stage C and continues through D–F. The
-[Stage C investigation](outputs/stage_c_investigation/REPORT.md) documents the
-foot-height correction and controlled retraining results.
-
-Full published-budget ResGAC-H0 training, with 4096 environments:
+The default run trains a whole-body ResGAC policy in **H0**. A fixed wrist target
+in H0 follows the robot's horizontal position and heading while staying at a
+constant height above the ground. The [frame definitions](docs/KINEMATICS.md)
+explain how P, H and H0 differ. Each frame needs its own policy.
 
 ```bash
-$PY scripts/train.py --headless --workspace outputs/workspace.pt \
-  --run-dir outputs/resgac_h0
+"$PY" scripts/train.py --headless --workspace outputs/workspace.pt \
+  --frame H0 --run-dir outputs/resgac_h0
 ```
 
-Defaults: 8192 replay samples per update, eight updates per control step,
-mirrored augmentation, bf16, and `torch.compile`. First-use compilation adds
-startup time. Replay occupies about 13.5 GiB; simulator and network allocations
-are additional. The nominal A–F budget is 210,000 control iterations. The paper's
-16-hour L40S timing is not a timing guarantee for this port.
+| Stage | What the robot practices | Maximum iterations |
+| --- | --- | ---: |
+| A | Stand with fixed wrist targets | 10,000 |
+| B | Reach while standing | 10,000 |
+| C | Walk and turn with fixed wrist targets | 20,000 |
+| D | Walk while tracking moving wrist targets | 50,000 |
+| E | Improve wrist precision and smoothness during locomotion | 60,000 |
+| F | Continue under the final task settings | 60,000 |
 
-New runs use per-joint non-arm action bounds and measure foot height at the
-G1 contact point, 0.037 m below the ankle origin. Resume inherits these settings
-from the checkpoint; legacy checkpoints retain their original behavior.
+The [curriculum](docs/TRAINING_STAGES.md#stage-overview) allows up to **210,000
+iterations**. One iteration advances all 4,096 environments by one control step.
+After warmup, each step triggers eight updates with 8,192 replay samples per
+update before mirroring. Replay alone uses about 13.5 GiB of VRAM. The first
+launch also takes time to compile the networks.
+
+The trainer defaults to `--optimizer-beta2 0.999`. The [fresh A–F study](docs/PAPER_SETTING_RETRY.md)
+used `--optimizer-beta2 0.95` with the published budget and baseline rewards.
+The paper did not specify this optimizer setting.
+
+### Save and resume
+
+Each run directory contains `config.json`, `metrics.jsonl`, `status.json`,
+`latest.pt`, stage checkpoints such as `stage_C.pt`, and `policy.ts` with the
+deterministic actor and observation normalization.
+
+Press Ctrl+C or create `<run-dir>/STOP` to request a checkpointed stop. Remove
+`STOP` before resuming. The trainer restores the network, optimizer and
+normalization state, then restarts the simulator and replay buffer.
 
 ```bash
-# Small six-stage integration run
-$PY scripts/train.py --headless --num-envs 32 --batch-size 128 \
-  --buffer-steps 32 --updates 2 --iterations-per-stage 20 --no-compile \
-  --run-dir outputs/quick_check
+"$PY" scripts/train.py --headless --workspace outputs/workspace.pt \
+  --run-dir outputs/resgac_h0 --resume outputs/resgac_h0/latest.pt
+```
 
-# Continue learning after interruption (simulator and replay restart)
-$PY scripts/train.py --headless --run-dir outputs/resgac_h0 \
-  --resume outputs/resgac_h0/latest.pt
+<details>
+<summary>Train a P policy, change the baseline or run the full comparison</summary>
 
-# Full matrix, with independently trained policies and three seeds
-$PY scripts/run_experiments.py --full --seeds 42 43 44 \
+Use `--frame P` for the tracking and peg examples below. To switch methods, use
+`--method e2e` or `--method decoupled`. When changing the batch size, keep it
+divisible by the number of environments.
+
+```bash
+# Train one pelvis-frame policy.
+"$PY" scripts/train.py --headless --workspace outputs/workspace.pt \
+  --frame P --run-dir outputs/resgac_p
+
+# Train all five default variants independently with three seeds each.
+"$PY" scripts/run_experiments.py --full --seeds 42 43 44 \
   --output outputs/full_matrix
 ```
 
-`--method e2e|decoupled` selects baselines; `--frame P|H|H0` selects the
-manipulation representation. P and H0 require separate policies. Batch size
-must be divisible by environment count. Budget overrides are recorded.
+The experiment runner checks `<output>/STOP` between jobs. New training runs use
+per-joint action bounds for the legs and waist, and measure the foot contact
+point 37 mm below the ankle. Resuming preserves the checkpoint's settings.
 
-Runs write `config.json`, `metrics.jsonl`, `status.json`, atomic `latest.pt`,
-stage checkpoints, and `policy.ts` (deterministic actor plus normalization).
-Ctrl-C/SIGTERM saves progress. Creating `<run-dir>/STOP` requests a checkpointed
-stop at the next iteration; remove it before resuming. The experiment runner
-also checks `<output>/STOP` between jobs. Resume is learning continuation,
-not bit-exact simulator/replay restoration.
+</details>
 
 ## Evaluate
 
-The supplied pretrained G16 can also be evaluated with held arms, nominal GAC,
-or a separately trained arm-residual policy. See [the frozen G16 guide](docs/G16_WALKER.md)
-for the dedicated training/evaluation commands, control interface, and provenance.
-The [G16 completion study](docs/G16_COMPLETION.md) defines the three-seed
-robustness training, checkpoint selection, remaining benchmarks and videos.
+Use a trained checkpoint and its workspace. The table shows the frame choices
+used by the [experiment runner](scripts/run_experiments.py).
+
+| Suite | Policy frame | What it measures |
+| --- | --- | --- |
+| `world` | H0 | Wrist tracking in world coordinates while a controller commands walking and turning |
+| `holding` | P or H0 | How much body roll, pitch and vertical motion reach the wrists |
+| `tracking` | P | Wrist errors during a sweep, 25 setpoints, a figure eight and pick-and-place poses |
+| `peg` | P | Insertion of a 25 mm wrist-mounted cylinder into a 35 mm bore |
+
+Run the world benchmark with the H0 policy trained above. The evaluator uses 20
+environments by default. `--save-traces` keeps the trajectories for analysis.
 
 ```bash
-$PY scripts/evaluate.py --headless --checkpoint outputs/resgac_p/latest.pt \
-  --suite tracking --workspace outputs/workspace.pt \
-  --output outputs/resgac_p/evaluation_tracking.json --save-traces
-$PY scripts/evaluate.py --headless --checkpoint outputs/resgac_h0/latest.pt \
+"$PY" scripts/evaluate.py --headless --checkpoint outputs/resgac_h0/latest.pt \
   --suite world --workspace outputs/workspace.pt \
   --output outputs/resgac_h0/evaluation_world.json --save-traces
-$PY scripts/evaluate.py --headless --checkpoint outputs/resgac_p/latest.pt \
-  --suite peg --num-envs 20 --workspace outputs/workspace.pt \
-  --output outputs/resgac_p/evaluation_peg.json --save-traces
-$PY scripts/report_results.py outputs
+"$PY" scripts/report_results.py outputs/resgac_h0
 ```
 
-Suites: `tracking` (sweep, 25 setpoints, infinity, pick/place poses), `holding`
-(world roll/pitch/heave and transmission), `world` (SE(2) locomotion wrapper and
-world-referenced EEF motion), and `peg` (25 mm wrist-attached collision cylinder
-and 35 mm bore). Reports use Euclidean position error in mm and geodesic SO(3)
-error in degrees, and always include survival. Missing valid samples produce
-`null`, never a fabricated zero error. Setpoint summaries use the second second
-of each two-second interval; other suites omit the first second.
+Read **survival** alongside mean position error (mm) and orientation error
+(degrees). The evaluator skips the first second of each trial. For setpoints,
+it scores only the last second of each two-second hold. A `null` error means
+there were no valid samples. The report script aggregates completed
+`evaluation_*.json` files into `results.json` and `results.csv`.
 
-Record a single deterministic trial with a fixed camera and live command/error
-overlays (MP4, 25 fps, real-time playback):
+<details>
+<summary>Run tracking and peg benchmarks with a trained P policy</summary>
 
 ```bash
-$PY scripts/evaluate.py --headless --enable_cameras --num-envs 1 \
-  --checkpoint outputs/full_training/resgac_h0_seed42/latest.pt \
-  --workspace outputs/full_training/workspace.pt --suite holding \
-  --video-dir outputs/videos/final_policy \
+"$PY" scripts/evaluate.py --headless --checkpoint outputs/resgac_p/latest.pt \
+  --suite tracking --workspace outputs/workspace.pt \
+  --output outputs/resgac_p/evaluation_tracking.json --save-traces
+"$PY" scripts/evaluate.py --headless --checkpoint outputs/resgac_p/latest.pt \
+  --suite peg --num-envs 20 --workspace outputs/workspace.pt \
+  --output outputs/resgac_p/evaluation_peg.json --save-traces
+"$PY" scripts/report_results.py outputs/resgac_p
+```
+
+Peg registration noise defaults to ±2 mm per world axis. Change it with
+`--registration-noise-mm`. The workspace's default wrist poses locate the fixture.
+
+</details>
+
+## Record video
+
+Record one deterministic trial with a fixed camera, command and error overlays,
+and 25 fps MP4 output. Recording requires `imageio`, `imageio-ffmpeg` and Pillow.
+
+```bash
+"$PY" scripts/evaluate.py --headless --enable_cameras --num-envs 1 \
+  --checkpoint outputs/resgac_h0/latest.pt --workspace outputs/workspace.pt \
+  --suite holding --video-dir outputs/videos/final_policy \
   --output outputs/videos/final_policy/holding_report.json
 ```
 
-Use `--suite world` and a different report filename for the world-frame video.
-The final-policy videos are fresh single-trial rollouts, separate from the saved
-20-trial aggregate evaluations. Recording requires `imageio`, `imageio-ffmpeg`,
-and Pillow, already present in the shared interpreter.
+Use `--suite world` and a new report filename for a world-frame recording. A video
+shows one fresh trial, so its trajectory can differ from the aggregate evaluation.
 
-The world reference compensator is disabled unless fitted gains are supplied
-with `--compensation-frequency` and `--compensation-damping`; these gains were not
-published. Peg registration noise defaults to ±2 mm per world axis and can be
-changed with `--registration-noise-mm`. No SONIC comparison is claimed.
+**Recreate the [dance demo](#demo).** The [filming scripts](scripts/dance_film/)
+synchronize the dancer's MuJoCo rollout with the photographer's Isaac Lab rollout
+and render them together. If you have the separate `output/` bundle, follow
+`output/README.md` to replay the take or record a new one.
 
-## Contracts and verification
+## Results
 
-- Named action order: 12 legs, 3 waist, left arm 7, right arm 7; native simulator
-  order is resolved by name. Quaternions are xyzw.
-- ResGAC arms: `q_target = q_GAC + 0.75 * clip(a_arm, -1, 1)`.
-  Other joints: `q_default + 0.25 * a`. Zero residual exactly recovers GAC.
-- Actor/critic inputs: 198/219 for ResGAC; 172/181 for E2E. The decoupled actor
-  controls only 15 non-arm joints. Actor inputs exclude base linear velocity.
-- Geometry, moving reference frames, root-COM Jacobian conversion, and tool
-  support are described in [KINEMATICS.md](docs/KINEMATICS.md).
-- Tests cover actual G1 finite differences and mirrored FK/Jacobians, GAC,
-  action scaling, observations, rewards, curriculum, terminal replay, C51,
-  learning updates, checkpoint reload, and export.
-- The nominal-arm physics test holds the base/non-arm pose and disables gravity.
-  It checks GAC convergence separately from balance, not whole-body performance.
+**D25k remains the selected whole-body policy.** It drifted less during sidesteps
+and tracked moving wrists more accurately than E60k or F60k. F60k tracked speed
+commands better than D25k, but still moved too slowly sideways and during turns.
 
-## Layout and provenance
+| Checkpoint | Trials survived | Worst sidestep yaw drift | Held wrist error | Moving wrist error |
+| --- | ---: | ---: | ---: | ---: |
+| **[D25k](docs/STAGE_D_REFINEMENT.md)** · selected | 18/18 | **24.79°** | 3.94 mm | **4.72 mm** |
+| [E60k](docs/STAGE_E_60K.md) · continued from D25k | 18/18 | 156.35° | 2.96 mm | 11.76 mm |
+| [F60k](docs/PAPER_SETTING_RETRY.md) · trained from scratch through A–F | 18/18 | 119.41° | **2.52 mm** | 8.55 mm |
 
-```text
-resgac/assets, actuators/   Independent G1 and actuator configuration
-resgac/controllers/        SE(3), frames, Jacobians, geometric controller
-resgac/tasks/              Commands, curriculum, observations, symmetry, rewards, metrics
-resgac/envs/               Diagnostic, tracking, and physical peg environments
-resgac/learning/           FastSAC networks, replay, learning state, export
-scripts/                  Generation, validation, training, evaluation, experiment matrix
-tests/                    Simulator-independent regression tests
-docs/                     Contracts and reproduction assumptions
-third_party/              Licenses and source hashes
-outputs/                  Ignored datasets, checkpoints, logs, and reports
-```
+Each checkpoint faced nine 60-second commands with held wrists and again with
+moving wrists. Yaw drift is the largest unintended heading change during a left
+or right sidestep with zero commanded turn rate. Wrist columns show mean position
+errors. The suffix counts iterations **within the stage**: D25k means 25,000
+iterations of Stage D.
 
-The AGILE extraction is recorded in `third_party/agile_sources.json`, with its
-original Apache-2.0 license. FastSAC conventions were adapted from
-[Holosoma](https://github.com/amazon-far/holosoma); upstream revision, source hashes,
-and license are retained in `third_party/`. Neither package is imported at runtime.
-Method references: local `ResGAC.pdf` and the
+**Where to find D25k.** The two [Stage D runs](docs/STAGE_D_COMPARISON.md)
+started from the same corrected C35k policy. The selected checkpoint is
+`outputs/stage_d_comparison/original/checkpoint_D_25000.pt`. None of the 24
+checkpoints from the [Stage E pilot](docs/STAGE_E_PILOT.md) and continuation met
+all selection criteria. The independent F60k run took 6 h 47 min for all 210,000
+iterations and diagnostics.
+
+The [checkpoint guide](docs/STAGE_PROGRESS_AND_CHECKPOINTS.md) lists exact paths,
+training settings and parent checkpoints. Links there under `outputs/` refer to
+local artifacts, including reports and videos.
+
+### Separate experiment: frozen G16 walker
+
+With [G16](docs/G16_WALKER.md) handling locomotion, only the arm corrections
+were trained, for 20,000 iterations per seed across three seeds. The selected
+policy survived **324/324 trials** and passed **26/27 benchmark cases**. It missed
+the orientation target on a faster, larger figure eight. See the
+[control pipeline](docs/G16_CONTROL_PIPELINE.md) and [study results](docs/G16_COMPLETION.md).
+
+## Implementation
+
+PhysX runs at **200 Hz** and the policy at **50 Hz**. The learner uses asymmetric
+distributional FastSAC with mirrored samples, bf16 and `torch.compile`.
+
+| Directory | Contents |
+| --- | --- |
+| [Assets](resgac/assets/) and [actuators](resgac/actuators/) | G1 joints, gains and actuator configuration |
+| [Controllers](resgac/controllers/) | SE(3) transforms, reference frames, Jacobians and GAC |
+| [Tasks](resgac/tasks/) | Commands, stages, observations, rewards, symmetry and metrics |
+| [Environments](resgac/envs/) | Robot diagnostics, tracking and physical peg insertion |
+| [Learning](resgac/learning/) | FastSAC, replay, checkpoints and export |
+| [Scripts](scripts/) and [tests](tests/) | Training, evaluation, recording and regression checks |
+
+<details>
+<summary>Action order, policy inputs and evaluation conventions</summary>
+
+- Actions follow joint names in this order: 12 leg, 3 waist, 7 left arm and 7 right arm. Simulator quaternions use `(x, y, z, w)`.
+- ResGAC arm targets are `q_GAC + 0.75 * clip(a_arm, -1, 1)`. Zero residual recovers GAC. Legs and waist use `q_default + 0.25 * a` after applying action bounds.
+- Actor/critic input sizes are 198/219 for ResGAC and 172/181 for E2E. Actors exclude base linear velocity. The decoupled actor controls only the 15 leg and waist joints.
+- Position error is Euclidean distance. Orientation error is the geodesic angle on SO(3). World-reference compensation is off by default. Set `--compensation-frequency` and `--compensation-damping` with fitted gains to enable it.
+
+</details>
+
+### Reproduction scope and sources
+
+This is an independent simulation implementation. The original trajectories,
+calibrated tool transforms and SONIC checkpoints were unavailable. The results
+above do not establish parity with the paper's hardware benchmarks. See the
+[assumptions and differences](docs/REPRODUCTION.md) and the authors'
 [public supplement](https://github.com/ResGAC/ResGAC-website/blob/main/details.html).
+
+The repository includes [G1 configuration adapted from AGILE](third_party/agile_sources.json)
+and FastSAC conventions from [Holosoma](https://github.com/amazon-far/holosoma).
+Neither package is imported at runtime. [Third-party records](third_party/)
+include source hashes and licenses.
